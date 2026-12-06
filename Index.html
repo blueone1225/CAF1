@@ -1,0 +1,873 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #05070d;
+      color: #e2e8f0;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: p100%;
+      height: 100%;
+    }
+    /* 玻璃擬態微光面板 */
+    .glass-panel {
+      background: rgba(10, 15, 28, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    }
+    .mode-btn {
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(139, 92, 246, 0.25));
+      border-color: rgba(56, 189, 248, 0.75);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+      color: #ffffff;
+    }
+    .pu-chip {
+      transition: all 0.2s ease;
+    }
+    .pu-chip.inactive {
+      opacity: 0.38;
+      filter: grayscale(0.8);
+    }
+    /* 自訂捲軸隱藏 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- 主視覺互動畫布 -->
+  <canvas id="simCanvas"></canvas>
+
+  <!-- 頂部狀態與概念導覽列 -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+    <!-- 左上角標題與核心哲學 -->
+    <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto max-w-xl">
+      <div class="flex items-center gap-2.5">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+        <h1 class="text-sm sm:text-base font-bold tracking-wider text-slate-100">
+          〔〕PU 全異質結合 <span class="text-cyan-400">×</span> 〔新〕創載體演繹
+        </h1>
+        <span id="entityTag" class="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono">
+          載體形態：〔？〕
+        </span>
+      </div>
+      <p id="philosophyCaption" class="text-xs text-slate-300/90 mt-1.5 leading-relaxed">
+        點擊或拖曳畫面注入「未知刺激」，觀察不同載體如何調度 CPU 至 ZPU 應對未知。
+      </p>
+    </div>
+
+    <!-- 右上角即時系統指標 HUD -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto grid grid-cols-4 gap-3 sm:gap-5 text-center">
+      <div>
+        <div class="text-[10px] text-slate-400 tracking-wide">傳輸延遲 / 瓶頸</div>
+        <div id="metricLatency" class="text-sm sm:text-base font-mono font-semibold text-amber-400 mt-0.5">84 ms</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-slate-400 tracking-wide">系統熱耗散</div>
+        <div id="metricThermal" class="text-sm sm:text-base font-mono font-semibold text-rose-400 mt-0.5">92%</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-slate-400 tracking-wide">形態自由度</div>
+        <div id="metricFreedom" class="text-sm sm:text-base font-mono font-semibold text-cyan-300 mt-0.5">12%</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-slate-400 tracking-wide">未知湧現度 〔？〕</div>
+        <div id="metricEmergence" class="text-sm sm:text-base font-mono font-semibold text-violet-300 mt-0.5">18%</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 左側 PU 族群開關與即時事件紀錄（桌面版顯示，手機版可收合） -->
+  <aside class="fixed left-3 sm:left-4 top-36 sm:top-28 z-20 pointer-events-none flex flex-col gap-2.5 max-w-[260px] sm:max-w-[285px]">
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-slate-200 tracking-wider">異質處理單元簇 (點擊啟閉)</span>
+        <button id="toggleAllBtn" class="text-[11px] text-cyan-400 hover:text-cyan-300 underline">全裝啟動</button>
+      </div>
+      <div class="grid grid-cols-1 gap-1.5" id="puClusterList">
+        <!-- 由 JS 動態生成 4 大異質 PU 集群 -->
+      </div>
+    </div>
+
+    <!-- 系統演化觀察日誌 -->
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto hidden md:block">
+      <div class="text-[11px] font-semibold text-slate-400 mb-1.5 flex items-center justify-between">
+        <span>系統演化觀測日誌</span>
+        <span class="text-[10px] font-mono text-emerald-400">LIVE</span>
+      </div>
+      <div id="eventLog" class="text-[11px] font-mono text-slate-300 space-y-1 max-h-28 overflow-y-auto no-scrollbar">
+        <div class="text-cyan-300/90">&gt; 系統初始化：26 類 〔〕PU 節點已就緒</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部載體形態切換與互動操作列 -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex flex-col items-center gap-2.5">
+    <!-- 快捷刺激按鈕 -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button id="injectUnknownBtn" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-violet-600/30 hover:bg-violet-500/45 text-violet-200 border border-violet-400/40 backdrop-blur-md transition shadow-lg shadow-violet-950/40">
+        ✦ 注入未知變量〔？〕
+      </button>
+      <button id="injectStressBtn" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 backdrop-blur-md transition">
+        ⚡ 觸發高維負載脈衝
+      </button>
+    </div>
+
+    <!-- 四種載體形態切換器 -->
+    <div class="glass-panel rounded-2xl p-1.5 pointer-events-auto grid grid-cols-2 sm:grid-cols-4 gap-1.5 w-full max-w-3xl">
+      <button data-mode="humanoid" class="mode-btn active rounded-xl px-3 py-2 text-left border border-transparent">
+        <div class="text-xs font-bold flex items-center justify-between">
+          <span>01. 傳統類人殼體</span>
+          <span class="text-[10px] font-mono text-rose-400">受限</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5 truncate">強塞進人類輪廓・中央匯流排塞車</div>
+      </button>
+
+      <button data-mode="swarm" class="mode-btn rounded-xl px-3 py-2 text-left border border-transparent">
+        <div class="text-xs font-bold flex items-center justify-between">
+          <span>02. 蜂巢分散載體</span>
+          <span class="text-[10px] font-mono text-cyan-400">重組</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5 truncate">無固定外殼・遇任務動態聚散</div>
+      </button>
+
+      <button data-mode="spatial" class="mode-btn rounded-xl px-3 py-2 text-left border border-transparent">
+        <div class="text-xs font-bold flex items-center justify-between">
+          <span>03. 空間場域載體</span>
+          <span class="text-[10px] font-mono text-emerald-400">融合</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5 truncate">環境即處理器・零距離反射閉環</div>
+      </button>
+
+      <button data-mode="emergent" class="mode-btn rounded-xl px-3 py-2 text-left border border-transparent">
+        <div class="text-xs font-bold flex items-center justify-between">
+          <span>04. 未知湧現態〔？〕</span>
+          <span class="text-[10px] font-mono text-violet-400">前沿</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5 truncate">非決定性自演化・長出未定義形態</div>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * XPU 異質結合與〔新〕創載體演繹系統
+     * 透過粒子動力學、形態計算目標場與動態神經/光子連線，
+     * 視覺化呈現從「類人框架」解放至「新創未知載體〔？〕」的演化過程。
+     */
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = 0;
+    let height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // 定義四大異質 PU 族群（涵蓋 A-Z 各種處理單元）
+    const PU_CLUSTERS = [
+      {
+        id: 'logic',
+        name: '邏輯與精算核心',
+        tags: ['CPU', 'FPU', 'APU', 'MPU', 'ZPU'],
+        color: '#38bdf8', // 霓虹青藍
+        glow: 'rgba(56, 189, 248, 0.45)',
+        active: true,
+        desc: '系統調度、小數精算與控制邏輯'
+      },
+      {
+        id: 'neural',
+        name: '神經與視覺感知',
+        tags: ['GPU', 'NPU', 'TPU', 'VPU', 'BPU', 'KPU', 'LPU', 'HPU'],
+        color: '#34d399', // 翡翠綠
+        glow: 'rgba(52, 211, 153, 0.45)',
+        active: true,
+        desc: '平行矩陣、視覺反射與空間感測'
+      },
+      {
+        id: 'fabric',
+        name: '高速搬運與能源調度',
+        tags: ['DPU', 'IPU', 'EPU', 'RPU', 'WPU', 'JPU', 'YPU'],
+        color: '#fbbf24', // 琥珀金
+        glow: 'rgba(251, 191, 36, 0.45)',
+        active: true,
+        desc: '零延遲卸載、通訊互連與動態供電'
+      },
+      {
+        id: 'frontier',
+        name: '前沿未知與物理運算',
+        tags: ['QPU', 'OPU', 'Wetware', 'PPU', 'SPU', 'XPU'],
+        color: '#c084fc', // 量子紫
+        glow: 'rgba(192, 132, 252, 0.55)',
+        active: true,
+        desc: '量子疊加、光子干涉、活體神經元與非決定性湧現'
+      }
+    ];
+
+    // 四種載體模式說明與基準參數
+    const MODES = {
+      humanoid: {
+        tag: '載體形態：傳統類人框架',
+        caption: '【瓶頸警示】所有 PU 被硬塞進「頭顱＋四肢」的人類殼體，資料全擠向大腦中樞匯流排，延遲與發熱急劇攀升。',
+        baseLatency: 86,
+        baseThermal: 91,
+        freedom: 12,
+        emergence: 15
+      },
+      swarm: {
+        tag: '載體形態：無固定外殼蜂巢',
+        caption: '【形態解放】打碎類人外殼！每個微節點自帶感測與反射，遇到刺激時動態聚攏成臨時大腦，任務結束即刻散開。',
+        baseLatency: 24,
+        baseThermal: 38,
+        freedom: 78,
+        emergence: 62
+      },
+      spatial: {
+        tag: '載體形態：空間場域生命體',
+        caption: '【環境即載體】不再是會走路的機器人，而是整座空間與能源網本身化為處理器，感知與執行在原地零距離閉環。',
+        baseLatency: 9,
+        baseThermal: 27,
+        freedom: 85,
+        emergence: 74
+      },
+      emergent: {
+        tag: '載體形態：〔？〕未知湧現物種',
+        caption: '【前沿未知區】非決定性自組織場域——光學、量子與類腦迴路自主重寫拓撲結構，長出連設計者都未曾定義的全新形態。',
+        baseLatency: 4,
+        baseThermal: 19,
+        freedom: 99,
+        emergence: 97
+      }
+    };
+
+    let currentMode = 'humanoid';
+    let nodes = [];
+    let pulses = [];      // 節點間傳輸的資料/光脈衝
+    let stimuli = [];     // 外部注入的未知刺激場
+    let time = 0;
+    let pointer = { x: -9999, y: -9999, active: false };
+
+    // 視窗尺寸自適應
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      assignTargets();
+    }
+
+    // 記錄演化日誌
+    function pushLog(msg, tone = 'cyan') {
+      const logBox = document.getElementById('eventLog');
+      if (!logBox) return;
+      const colorMap = {
+        cyan: 'text-cyan-300',
+        violet: 'text-violet-300',
+        amber: 'text-amber-300',
+        rose: 'text-rose-300',
+        emerald: 'text-emerald-300'
+      };
+      const el = document.createElement('div');
+      el.className = colorMap[tone] || 'text-slate-300';
+      el.textContent = `> ${msg}`;
+      logBox.prepend(el);
+      while (logBox.children.length > 8) {
+        logBox.removeChild(logBox.lastChild);
+      }
+    }
+
+    // 初始化全字母 PU 節點
+    function initNodes() {
+      nodes = [];
+      let index = 0;
+      PU_CLUSTERS.forEach((cluster) => {
+        // 每個標籤生成 2~3 個實體節點以呈現群體規模
+        const copies = cluster.id === 'frontier' ? 3 : 2;
+        for (let c = 0; c < copies; c++) {
+          cluster.tags.forEach((tag) => {
+            nodes.push({
+              id: index++,
+              tag: tag,
+              showLabel: c === 0, // 主要節點顯示縮寫標籤，避免畫面過度擁擠
+              cluster: cluster,
+              x: width * 0.5 + (Math.random() - 0.5) * 300,
+              y: height * 0.5 + (Math.random() - 0.5) * 300,
+              vx: 0,
+              vy: 0,
+              tx: width * 0.5,
+              ty: height * 0.5,
+              phase: Math.random() * Math.PI * 2,
+              orbitRadius: 15 + Math.random() * 45,
+              stress: 0,
+              radius: c === 0 ? 5.2 : 3.2
+            });
+          });
+        }
+      });
+      assignTargets();
+    }
+
+    // 計算「類人輪廓」座標點（頭部、軀幹、雙臂、雙腿）
+    function getHumanoidPosition(i, total) {
+      const cx = width * 0.5;
+      const cy = height * 0.51;
+      const scale = Math.min(width, height) * 0.34;
+      const ratio = i / total;
+
+      if (ratio < 0.22) {
+        // 頭部（所有邏輯與高算力被迫擠在狹小頭顱內）
+        const a = (ratio / 0.22) * Math.PI * 2;
+        const r = scale * (0.14 + (i % 3) * 0.035);
+        return {
+          x: cx + Math.cos(a) * r * 0.85,
+          y: cy - scale * 0.62 + Math.sin(a) * r
+        };
+      } else if (ratio < 0.56) {
+        // 軀幹（中樞匯流排與能源集中區）
+        const t = (ratio - 0.22) / 0.34;
+        const row = Math.floor(t * 7);
+        const col = (i % 5) - 2;
+        return {
+          x: cx + col * (scale * 0.095),
+          y: cy - scale * 0.36 + row * (scale * 0.11)
+        };
+      } else if (ratio < 0.76) {
+        // 左右手臂
+        const isLeft = i % 2 === 0;
+        const t = ((ratio - 0.56) / 0.2);
+        const dir = isLeft ? -1 : 1;
+        return {
+          x: cx + dir * (scale * 0.28 + t * scale * 0.34),
+          y: cy - scale * 0.32 + t * scale * 0.42
+        };
+      } else {
+        // 左右雙腿
+        const isLeft = i % 2 === 0;
+        const t = ((ratio - 0.76) / 0.24);
+        const dir = isLeft ? -1 : 1;
+        return {
+          x: cx + dir * (scale * 0.13 + t * scale * 0.06),
+          y: cy + scale * 0.38 + t * scale * 0.52
+        };
+      }
+    }
+
+    // 根據當前載體形態分配目標場座標
+    function assignTargets() {
+      const total = nodes.length;
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+
+      nodes.forEach((node, i) => {
+        if (currentMode === 'humanoid') {
+          const pos = getHumanoidPosition(i, total);
+          node.tx = pos.x;
+          node.ty = pos.y;
+        } else if (currentMode === 'swarm') {
+          // 蜂巢分散群體：依功能形成多個互聯子蜂群
+          const clusterIdx = PU_CLUSTERS.findIndex(c => c.id === node.cluster.id);
+          const angle = (clusterIdx / 4) * Math.PI * 2 + Math.PI * 0.25;
+          const dist = Math.min(width, height) * 0.22;
+          const subAngle = (i * 2.39996); // 黃金角分布
+          const subR = 25 + (i % 9) * 11;
+          node.tx = cx + Math.cos(angle) * dist + Math.cos(subAngle) * subR;
+          node.ty = cy + Math.sin(angle) * dist + Math.sin(subAngle) * subR;
+        } else if (currentMode === 'spatial') {
+          // 空間場域矩陣：鋪滿整個環境成為建築/場域級處理器
+          const cols = Math.ceil(Math.sqrt(total * (width / height)));
+          const rows = Math.ceil(total / cols);
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const padX = width * 0.14;
+          const padY = height * 0.18;
+          node.tx = padX + (col / Math.max(1, cols - 1)) * (width - padX * 2);
+          node.ty = padY + (row / Math.max(1, rows - 1)) * (height - padY * 2);
+        } else if (currentMode === 'emergent') {
+          // 未知湧現態〔？〕：非對稱、多維度動態吸引子
+          const arm = i % 5;
+          const t = i / total;
+          const spiral = t * Math.PI * 4 + arm * ((Math.PI * 2) / 5);
+          const radius = Math.min(width, height) * (0.08 + t * 0.34);
+          node.tx = cx + Math.cos(spiral) * radius;
+          node.ty = cy + Math.sin(spiral) * radius * 0.82;
+        }
+      });
+    }
+
+    // 注入未知刺激或負載脈衝
+    function spawnStimulus(x, y, type = 'unknown') {
+      stimuli.push({
+        x: x,
+        y: y,
+        type: type, // 'unknown' | 'stress'
+        radius: 12,
+        maxRadius: type === 'unknown' ? 230 : 280,
+        life: 1.0,
+        seed: Math.random() * 100
+      });
+
+      if (type === 'unknown') {
+        if (currentMode === 'humanoid') {
+          pushLog('警告：未知非結構化刺激湧入，類人頭顱中樞發生嚴重壅塞！', 'rose');
+        } else if (currentMode === 'emergent') {
+          pushLog('湧現觸發：〔？〕載體吸收未知變量並自發重組新拓撲迴路！', 'violet');
+        } else {
+          pushLog('形態響應：局部異質節點自動聚攏完成分散式協同運算。', 'cyan');
+        }
+      } else {
+        pushLog('高維負載脈衝：EPU 動態重新分配能源，DPU/OPU 啟動旁路卸載。', 'amber');
+      }
+    }
+
+    // 渲染側邊 PU 族群控制項
+    function renderPUControls() {
+      const container = document.getElementById('puClusterList');
+      container.innerHTML = '';
+      PU_CLUSTERS.forEach((cluster) => {
+        const btn = document.createElement('button');
+        btn.className = `pu-chip w-full text-left rounded-xl p-2 border border-slate-700/60 bg-slate-900/55 hover:bg-slate-800/70 ${cluster.active ? '' : 'inactive'}`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold flex items-center gap-1.5" style="color:${cluster.color}">
+              <span class="w-2 h-2 rounded-full" style="background:${cluster.color}"></span>
+              ${cluster.name}
+            </span>
+            <span class="text-[10px] font-mono text-slate-400">${cluster.active ? 'ON' : 'OFF'}</span>
+          </div>
+          <div class="text-[10px] font-mono text-slate-300/85 mt-1 truncate">
+            ${cluster.tags.join(' · ')}
+          </div>
+        `;
+        btn.onclick = () => {
+          cluster.active = !cluster.active;
+          renderPUControls();
+          pushLog(`${cluster.active ? '接入' : '離線'}：${cluster.name} (${cluster.tags.slice(0, 3).join('/')}...)`, cluster.active ? 'emerald' : 'amber');
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    // 切換載體模式
+    function setMode(mode) {
+      if (!MODES[mode]) return;
+      currentMode = mode;
+
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+
+      const info = MODES[mode];
+      document.getElementById('entityTag').textContent = info.tag;
+      document.getElementById('philosophyCaption').textContent = info.caption;
+
+      assignTargets();
+
+      const toneMap = {
+        humanoid: 'rose',
+        swarm: 'cyan',
+        spatial: 'emerald',
+        emergent: 'violet'
+      };
+      pushLog(`載體切換 -> ${info.tag}`, toneMap[mode]);
+    }
+
+    // 更新即時 HUD 數據
+    function updateMetrics() {
+      const activeCount = nodes.filter(n => n.cluster.active).length;
+      const ratio = activeCount / Math.max(1, nodes.length);
+      const info = MODES[currentMode];
+      const stimBoost = stimuli.reduce((acc, s) => acc + s.life, 0);
+
+      // 類人模式下，開啟越多 PU 反而越容易塞車發熱；新創載體則越開越順
+      let latency, thermal, freedom, emergence;
+
+      if (currentMode === 'humanoid') {
+        latency = Math.round(info.baseLatency * (0.5 + ratio * 0.7) + stimBoost * 38);
+        thermal = Math.min(100, Math.round(info.baseThermal * (0.4 + ratio * 0.75) + stimBoost * 18));
+        freedom = info.freedom;
+        emergence = Math.round(info.emergence * ratio);
+      } else {
+        latency = Math.max(1, Math.round(info.baseLatency * (1.3 - ratio * 0.5) + stimBoost * 4));
+        thermal = Math.max(12, Math.round(info.baseThermal * (1.2 - ratio * 0.35) + stimBoost * 5));
+        freedom = Math.round(info.freedom * (0.6 + ratio * 0.4));
+        emergence = Math.min(100, Math.round(info.emergence * ratio + (currentMode === 'emergent' ? stimBoost * 6 : stimBoost * 3)));
+      }
+
+      document.getElementById('metricLatency').textContent = `${latency} ms`;
+      document.getElementById('metricThermal').textContent = `${thermal}%`;
+      document.getElementById('metricFreedom').textContent = `${freedom}%`;
+      document.getElementById('metricEmergence').textContent = `${emergence}%`;
+    }
+
+    // 主物理與渲染迴圈
+    function animate() {
+      time += 0.016;
+
+      // 背景微拖尾，營造量子/光子殘影感
+      ctx.fillStyle = currentMode === 'emergent'
+        ? 'rgba(5, 7, 15, 0.22)'
+        : 'rgba(5, 7, 13, 0.30)';
+      ctx.fillRect(0, 0, width, height);
+
+      // 繪製底層極細科技網格
+      drawAmbientGrid();
+
+      // 繪製類人模式下的「強制外殼限制線」與中樞過熱警告光暈
+      if (currentMode === 'humanoid') {
+        drawHumanoidConstraint();
+      }
+
+      // 更新並繪製外部刺激波紋
+      for (let i = stimuli.length - 1; i >= 0; i--) {
+        const s = stimuli[i];
+        s.radius += (s.maxRadius - s.radius) * 0.035;
+        s.life -= 0.008;
+        if (s.life <= 0) {
+          stimuli.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = s.type === 'unknown'
+          ? `rgba(192, 132, 252, ${s.life * 0.45})`
+          : `rgba(251, 191, 36, ${s.life * 0.45})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 更新每個 PU 節點位置（形態計算動力學）
+      const activeNodes = [];
+      nodes.forEach((node) => {
+        if (!node.cluster.active) return;
+        activeNodes.push(node);
+
+        let targetX = node.tx;
+        let targetY = node.ty;
+
+        // 依載體形態加入有機律動或形態響應
+        if (currentMode === 'humanoid') {
+          // 類人模式下在狹小框架內高頻抖動（象徵算力壅塞）
+          targetX += Math.sin(time * 8 + node.phase) * 2.5;
+          targetY += Math.cos(time * 7 + node.phase) * 2.5;
+        } else if (currentMode === 'swarm') {
+          // 蜂巢自主軌道呼吸
+          targetX += Math.cos(time * 1.4 + node.phase) * 18;
+          targetY += Math.sin(time * 1.4 + node.phase) * 18;
+        } else if (currentMode === 'spatial') {
+          // 空間場域駐波波動
+          targetX += Math.sin(time * 1.2 + node.ty * 0.01) * 10;
+          targetY += Math.cos(time * 1.2 + node.tx * 0.01) * 10;
+        } else if (currentMode === 'emergent') {
+          // 未知湧現態〔？〕：非決定性流場變形
+          const angle = time * 0.65 + node.phase;
+          const morphR = 32 + Math.sin(time * 1.7 + node.id * 0.3) * 28;
+          targetX += Math.cos(angle) * morphR + Math.sin(time * 0.9 + node.y * 0.008) * 35;
+          targetY += Math.sin(angle * 1.3) * morphR + Math.cos(time * 0.8 + node.x * 0.008) * 35;
+        }
+
+        // 對外部未知刺激與滑鼠指標的互動反應
+        stimuli.forEach((s) => {
+          const dx = s.x - node.x;
+          const dy = s.y - node.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < s.maxRadius && dist > 1) {
+            if (currentMode === 'humanoid') {
+              // 類人載體無法移動身體去適應，只能原地升高壓力值
+              node.stress = Math.min(1, node.stress + 0.04 * s.life);
+            } else {
+              // 新創載體主動向未知刺激「聚攏包覆並解析」
+              const pull = (1 - dist / s.maxRadius) * 26 * s.life;
+              targetX += (dx / dist) * pull;
+              targetY += (dy / dist) * pull;
+            }
+          }
+        });
+
+        if (pointer.active && currentMode !== 'humanoid') {
+          const dx = pointer.x - node.x;
+          const dy = pointer.y - node.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 220 && dist > 1) {
+            const swirl = (1 - dist / 220) * 34;
+            targetX += (-dy / dist) * swirl + (dx / dist) * 12;
+            targetY += (dx / dist) * swirl + (dy / dist) * 12;
+          }
+        }
+
+        // 彈簧阻尼平滑移動
+        const stiffness = currentMode === 'emergent' ? 0.035 : 0.06;
+        node.vx = (node.vx + (targetX - node.x) * stiffness) * 0.84;
+        node.vy = (node.vy + (targetY - node.y) * stiffness) * 0.84;
+        node.x += node.vx;
+        node.y += node.vy;
+        node.stress *= 0.96;
+      });
+
+      // 繪製異質單元間的動態互連光束與資料脈衝
+      drawConnectionsAndPulses(activeNodes);
+
+      // 繪製所有啟用中的 PU 節點本體與縮寫標籤
+      activeNodes.forEach((node) => {
+        const isStressed = node.stress > 0.25 || currentMode === 'humanoid';
+        const glowRadius = node.radius * (currentMode === 'emergent' ? 3.6 : 2.6);
+
+        // 外發光暈
+        const grad = ctx.createRadialGradient(node.x, node.y, 0.5, node.x, node.y, glowRadius);
+        grad.addColorStop(0, isStressed && currentMode === 'humanoid' ? 'rgba(251, 113, 133, 0.7)' : node.cluster.glow);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 核心點
+        ctx.fillStyle = node.cluster.color;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 縮寫文字（CPU, GPU, QPU, ZPU...）
+        if (node.showLabel) {
+          ctx.font = '600 10px "Inter", monospace';
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+          ctx.fillText(node.tag, node.x + node.radius + 4, node.y + 3);
+        }
+      });
+
+      // 在「未知湧現態〔？〕」中央繪製非決定性奇點符號
+      if (currentMode === 'emergent') {
+        drawEmergentCore();
+      }
+
+      if (Math.floor(time * 60) % 15 === 0) {
+        updateMetrics();
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // 繪製背景微格線
+    function drawAmbientGrid() {
+      const step = 48;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.035)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x < width; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let y = 0; y < height; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+    }
+
+    // 繪製傳統類人模式的「強制框線與頭顱過熱瓶頸」
+    function drawHumanoidConstraint() {
+      const cx = width * 0.5;
+      const cy = height * 0.51;
+      const scale = Math.min(width, height) * 0.34;
+
+      // 頭顱過熱紅光
+      const heat = ctx.createRadialGradient(cx, cy - scale * 0.62, 5, cx, cy - scale * 0.62, scale * 0.32);
+      heat.addColorStop(0, 'rgba(244, 63, 94, 0.28)');
+      heat.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      ctx.fillStyle = heat;
+      ctx.beginPath();
+      ctx.arc(cx, cy - scale * 0.62, scale * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 虛線外殼輪廓提示「被外殼限制」
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy - scale * 0.62, scale * 0.22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 繪製節點連線與流動光子/神經訊號
+    function drawConnectionsAndPulses(activeNodes) {
+      const maxDist = currentMode === 'humanoid'
+        ? 75
+        : currentMode === 'spatial'
+          ? 145
+          : 125;
+
+      for (let i = 0; i < activeNodes.length; i++) {
+        const a = activeNodes[i];
+        // 在類人模式下，所有邊緣節點都被迫拉一條長線回頭顱中樞（造成瓶頸）
+        if (currentMode === 'humanoid' && i % 4 === 0) {
+          const headNode = activeNodes[0];
+          if (headNode && headNode !== a) {
+            ctx.strokeStyle = 'rgba(251, 113, 133, 0.14)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(headNode.x, headNode.y);
+            ctx.stroke();
+          }
+        }
+
+        for (let j = i + 1; j < activeNodes.length; j++) {
+          const b = activeNodes[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < maxDist) {
+            const alpha = (1 - dist / maxDist) * (currentMode === 'emergent' ? 0.32 : 0.22);
+            ctx.strokeStyle = a.cluster.id === b.cluster.id
+              ? `rgba(148, 163, 184, ${alpha})`
+              : `rgba(56, 189, 248, ${alpha * 1.15})`;
+            ctx.lineWidth = currentMode === 'emergent' ? 1.1 : 0.8;
+
+            ctx.beginPath();
+            if (currentMode === 'emergent') {
+              // 未知湧現態使用有機貝茲曲線連線
+              const midX = (a.x + b.x) * 0.5 + Math.sin(time * 2 + i) * 16;
+              const midY = (a.y + b.y) * 0.5 + Math.cos(time * 2 + j) * 16;
+              ctx.moveTo(a.x, a.y);
+              ctx.quadraticCurveTo(midX, midY, b.x, b.y);
+            } else {
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+            }
+            ctx.stroke();
+
+            // 隨機生成高速資料脈衝光點
+            if (pulses.length < 75 && Math.random() < 0.0025) {
+              pulses.push({
+                from: a,
+                to: b,
+                progress: 0,
+                speed: currentMode === 'humanoid' ? 0.025 : 0.065,
+                color: a.cluster.color
+              });
+            }
+          }
+        }
+      }
+
+      // 更新並繪製流動訊號點
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const p = pulses[i];
+        p.progress += p.speed;
+        if (p.progress >= 1 || !p.from.cluster.active || !p.to.cluster.active) {
+          pulses.splice(i, 1);
+          continue;
+        }
+        const px = p.from.x + (p.to.x - p.from.x) * p.progress;
+        const py = p.from.y + (p.to.y - p.from.y) * p.progress;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 繪製未知湧現態〔？〕中心奇點
+    function drawEmergentCore() {
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const pulseR = 34 + Math.sin(time * 2.5) * 6;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = '700 18px "Inter", "Noto Sans TC", sans-serif';
+      ctx.fillStyle = 'rgba(233, 213, 255, 0.85)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('〔？〕', cx, cy);
+      ctx.restore();
+    }
+
+    // 事件綁定
+    window.addEventListener('resize', resize);
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    document.getElementById('toggleAllBtn').addEventListener('click', () => {
+      PU_CLUSTERS.forEach(c => c.active = true);
+      renderPUControls();
+      pushLog('全裝模式：A-Z 全異質處理單元已全部上線協同！', 'emerald');
+    });
+
+    document.getElementById('injectUnknownBtn').addEventListener('click', () => {
+      const rx = width * (0.28 + Math.random() * 0.44);
+      const ry = height * (0.28 + Math.random() * 0.44);
+      spawnStimulus(rx, ry, 'unknown');
+    });
+
+    document.getElementById('injectStressBtn').addEventListener('click', () => {
+      const rx = width * (0.3 + Math.random() * 0.4);
+      const ry = height * (0.3 + Math.random() * 0.4);
+      spawnStimulus(rx, ry, 'stress');
+    });
+
+    // 畫布點擊與觸控互動
+    canvas.addEventListener('pointerdown', (e) => {
+      pointer.active = true;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      spawnStimulus(e.clientX, e.clientY, 'unknown');
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    });
+
+    window.addEventListener('pointerup', () => {
+      pointer.active = false;
+    });
+
+    // 啟動程序
+    window.onload = function () {
+      resize();
+      initNodes();
+      renderPUControls();
+      updateMetrics();
+      animate();
+    };
+  </script>
+</body>
+</html>
